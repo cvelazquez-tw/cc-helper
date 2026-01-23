@@ -5,7 +5,6 @@
 // ============================================================================
 const state = {
     naturalInput: '',
-    role: '',
     selectedPattern: '',
     sections: {
         context: '',
@@ -42,8 +41,6 @@ const elements = {
     // Input View
     naturalInput: document.getElementById('naturalInput'),
     charCount: document.getElementById('charCount'),
-    role: document.getElementById('role'),
-    patternSelect: document.getElementById('patternSelect'),
     transformBtn: document.getElementById('transformBtn'),
     exampleChips: document.querySelectorAll('.example-chip'),
 
@@ -84,8 +81,6 @@ const elements = {
 function init() {
     // Input event listeners
     elements.naturalInput.addEventListener('input', handleNaturalInputChange);
-    elements.role.addEventListener('change', handleRoleChange);
-    elements.patternSelect.addEventListener('change', handlePatternChange);
 
     // Transform button
     elements.transformBtn.addEventListener('click', handleTransform);
@@ -137,24 +132,14 @@ function handleNaturalInputChange() {
     elements.transformBtn.disabled = charCount < 20;
 }
 
-function handleRoleChange() {
-    state.role = elements.role.value;
-}
-
-function handlePatternChange() {
-    state.selectedPattern = elements.patternSelect.value;
-}
-
 // ============================================================================
 // Transformation Logic
 // ============================================================================
 function handleTransform() {
     if (!state.naturalInput.trim()) return;
 
-    // Detect pattern if not manually selected
-    if (!state.selectedPattern) {
-        state.selectedPattern = detectPattern(state.naturalInput);
-    }
+    // Detect pattern automatically
+    state.selectedPattern = detectPattern(state.naturalInput);
 
     // Transform natural language to structured sections
     transformToStructuredPrompt();

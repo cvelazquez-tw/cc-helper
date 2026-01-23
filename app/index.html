@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>cc-help Interactive - Structured Prompt Builder</title>
+    <title>cc-help Interactive - AI Prompt Transformer</title>
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -18,203 +18,200 @@
 
         <!-- Main Content -->
         <main class="main-content">
-            <!-- Left Panel: Input -->
-            <div class="input-panel">
-                <div class="panel-header">
-                    <h2>Build Your Prompt</h2>
-                </div>
+            <!-- Input View (Initial State) -->
+            <div id="inputView" class="view active">
+                <div class="input-container">
+                    <div class="input-header">
+                        <h2>What do you want Claude to do?</h2>
+                        <p class="subtitle">Describe your request in plain language - we'll transform it into a structured prompt</p>
+                    </div>
 
-                <!-- Step 1: Role Selection -->
-                <div class="form-section">
-                    <label for="role">Your Role <span class="required">*</span></label>
-                    <select id="role" class="form-input">
-                        <option value="">Select your role...</option>
-                        <option value="developer">Developer / Engineer</option>
-                        <option value="pm-technical">Product Manager (Technical)</option>
-                        <option value="pm-business">Product Manager (Business)</option>
-                        <option value="designer">Designer</option>
-                        <option value="qa">QA / Tester</option>
-                        <option value="other">Other</option>
-                    </select>
-                    <small class="help-text">This helps us adapt the interface for you</small>
-                </div>
-
-                <!-- Step 2: Natural Language Input -->
-                <div class="form-section">
-                    <label for="naturalInput">What do you want to do? <span class="required">*</span></label>
-                    <textarea
-                        id="naturalInput"
-                        class="form-input"
-                        rows="3"
-                        placeholder="Example: Add user authentication with email and password"
-                    ></textarea>
-                    <small class="help-text">Describe your request in plain language</small>
-                </div>
-
-                <!-- Step 3: Pattern Selection -->
-                <div class="form-section">
-                    <label>Prompt Pattern <span class="required">*</span></label>
-                    <div class="pattern-cards">
-                        <div class="pattern-card" data-pattern="feature">
-                            <div class="pattern-icon">✨</div>
-                            <div class="pattern-name">Feature Change</div>
-                            <div class="pattern-desc">Add or modify functionality</div>
-                        </div>
-                        <div class="pattern-card" data-pattern="bugfix">
-                            <div class="pattern-icon">🐛</div>
-                            <div class="pattern-name">Bug Fix</div>
-                            <div class="pattern-desc">Fix incorrect behavior</div>
-                        </div>
-                        <div class="pattern-card" data-pattern="refactor">
-                            <div class="pattern-icon">🔧</div>
-                            <div class="pattern-name">Refactor</div>
-                            <div class="pattern-desc">Improve code quality</div>
-                        </div>
-                        <div class="pattern-card" data-pattern="test">
-                            <div class="pattern-icon">🧪</div>
-                            <div class="pattern-name">Test Coverage</div>
-                            <div class="pattern-desc">Add or improve tests</div>
+                    <!-- Main Input Area -->
+                    <div class="main-input-section">
+                        <textarea
+                            id="naturalInput"
+                            class="main-textarea"
+                            rows="8"
+                            placeholder="Example: Add user authentication with email and password. Users should be able to register, login, and reset their password. Include validation and error handling."
+                            autofocus
+                        ></textarea>
+                        <div class="input-counter">
+                            <span id="charCount">0</span> characters
                         </div>
                     </div>
-                    <input type="hidden" id="selectedPattern" value="">
-                </div>
 
-                <!-- Step 4: Guided Sections (Hidden until pattern selected) -->
-                <div id="guidedSections" class="guided-sections" style="display: none;">
-                    <h3>Fill in the Details</h3>
+                    <!-- Quick Options -->
+                    <div class="quick-options">
+                        <div class="option-group">
+                            <label for="role">Your Role (optional)</label>
+                            <select id="role" class="form-select">
+                                <option value="">Not specified</option>
+                                <option value="developer">Developer / Engineer</option>
+                                <option value="pm-technical">Product Manager (Technical)</option>
+                                <option value="pm-business">Product Manager (Business)</option>
+                                <option value="designer">Designer</option>
+                                <option value="qa">QA / Tester</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
 
-                    <!-- Context -->
-                    <div class="form-section">
-                        <label for="context">Context <span class="required">*</span></label>
-                        <textarea
-                            id="context"
-                            class="form-input"
-                            rows="2"
-                            placeholder="Why is this change needed?"
-                        ></textarea>
-                        <div class="keyword-suggestions" id="contextSuggestions"></div>
+                        <div class="option-group">
+                            <label for="patternSelect">Type (optional)</label>
+                            <select id="patternSelect" class="form-select">
+                                <option value="">Auto-detect</option>
+                                <option value="feature">Feature Change</option>
+                                <option value="bugfix">Bug Fix</option>
+                                <option value="refactor">Refactor</option>
+                                <option value="test">Test Coverage</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <!-- Goal -->
-                    <div class="form-section">
-                        <label for="goal">Goal <span class="required">*</span></label>
-                        <textarea
-                            id="goal"
-                            class="form-input"
-                            rows="2"
-                            placeholder="What does success look like?"
-                        ></textarea>
-                        <div class="keyword-suggestions" id="goalSuggestions"></div>
+                    <!-- Transform Button -->
+                    <div class="transform-section">
+                        <button id="transformBtn" class="btn btn-transform" disabled>
+                            <span class="btn-icon">✨</span>
+                            Transform to Structured Prompt
+                        </button>
+                        <p class="help-text">Or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>
                     </div>
 
-                    <!-- Scope -->
-                    <div class="form-section">
-                        <label for="scopeIn">Scope - In Scope <span class="required">*</span></label>
-                        <textarea
-                            id="scopeIn"
-                            class="form-input"
-                            rows="2"
-                            placeholder="What will be included?"
-                        ></textarea>
+                    <!-- Examples -->
+                    <div class="examples-section">
+                        <h3>Need inspiration? Try these examples:</h3>
+                        <div class="example-chips">
+                            <button class="example-chip" data-example="auth">User authentication</button>
+                            <button class="example-chip" data-example="api">REST API endpoint</button>
+                            <button class="example-chip" data-example="bug">Fix login bug</button>
+                            <button class="example-chip" data-example="refactor">Refactor database code</button>
+                            <button class="example-chip" data-example="test">Add unit tests</button>
+                        </div>
                     </div>
-
-                    <div class="form-section">
-                        <label for="scopeOut">Scope - Out of Scope</label>
-                        <textarea
-                            id="scopeOut"
-                            class="form-input"
-                            rows="2"
-                            placeholder="What won't be included?"
-                        ></textarea>
-                    </div>
-
-                    <!-- Tasks -->
-                    <div class="form-section">
-                        <label for="tasks">Tasks <span class="required">*</span></label>
-                        <textarea
-                            id="tasks"
-                            class="form-input"
-                            rows="3"
-                            placeholder="List the specific tasks (one per line)"
-                        ></textarea>
-                        <small class="help-text">Use action verbs: Create, Update, Add, Fix...</small>
-                    </div>
-
-                    <!-- Tests -->
-                    <div class="form-section">
-                        <label for="tests">Tests <span class="required">*</span></label>
-                        <textarea
-                            id="tests"
-                            class="form-input"
-                            rows="2"
-                            placeholder="How will you verify success?"
-                        ></textarea>
-                    </div>
-
-                    <!-- Constraints (Optional) -->
-                    <div class="form-section">
-                        <label for="constraints">Constraints <small>(optional)</small></label>
-                        <textarea
-                            id="constraints"
-                            class="form-input"
-                            rows="2"
-                            placeholder="Any restrictions or requirements?"
-                        ></textarea>
-                    </div>
-                </div>
-
-                <!-- Validation Messages -->
-                <div id="validationMessages" class="validation-messages"></div>
-
-                <!-- Action Buttons -->
-                <div class="action-buttons">
-                    <button id="validateBtn" class="btn btn-secondary" disabled>
-                        Validate Prompt
-                    </button>
-                    <button id="exportBtn" class="btn btn-primary" disabled>
-                        Export Prompt
-                    </button>
                 </div>
             </div>
 
-            <!-- Right Panel: Preview -->
-            <div class="preview-panel">
-                <div class="panel-header">
-                    <h2>Live Preview</h2>
-                    <div class="preview-status">
-                        <span id="previewStatus" class="status-badge">Not Started</span>
+            <!-- Transformation View (After Transform) -->
+            <div id="transformView" class="view">
+                <div class="comparison-layout">
+                    <!-- Before Column -->
+                    <div class="before-panel">
+                        <div class="panel-header">
+                            <h3>Before</h3>
+                            <span class="badge badge-gray">Natural Language</span>
+                        </div>
+                        <div class="before-content">
+                            <p id="originalInput" class="original-text"></p>
+                        </div>
+                        <button id="backBtn" class="btn btn-secondary btn-sm">
+                            ← Edit Input
+                        </button>
                     </div>
-                </div>
 
-                <div class="preview-content">
-                    <div id="promptPreview" class="prompt-preview">
-                        <div class="preview-placeholder">
-                            <p>Your structured prompt will appear here as you fill in the fields</p>
-                            <p class="preview-hint">Start by selecting your role and describing what you want to do</p>
+                    <!-- Arrow -->
+                    <div class="arrow-divider">
+                        <div class="arrow-icon">→</div>
+                        <div class="arrow-label">Transformed</div>
+                    </div>
+
+                    <!-- After Column -->
+                    <div class="after-panel">
+                        <div class="panel-header">
+                            <h3>After</h3>
+                            <div class="header-actions">
+                                <span class="badge badge-success">Structured Prompt</span>
+                                <span id="statusBadge" class="status-badge">Complete</span>
+                            </div>
+                        </div>
+
+                        <div class="after-content">
+                            <!-- Structured Sections (Editable) -->
+                            <div class="structured-prompt" id="structuredPrompt">
+                                <!-- Will be populated by JS -->
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="action-buttons">
+                            <button id="copyBtn" class="btn btn-primary">
+                                📋 Copy to Clipboard
+                            </button>
+                            <button id="downloadBtn" class="btn btn-secondary">
+                                💾 Download
+                            </button>
+                            <button id="refineBtn" class="btn btn-secondary">
+                                ✏️ Refine
+                            </button>
                         </div>
                     </div>
                 </div>
+            </div>
 
-                <div class="preview-actions">
-                    <button id="copyBtn" class="btn btn-secondary" disabled>
-                        📋 Copy to Clipboard
-                    </button>
-                    <button id="downloadBtn" class="btn btn-secondary" disabled>
-                        💾 Download as File
-                    </button>
+            <!-- Refine View (Optional Editing) -->
+            <div id="refineView" class="view">
+                <div class="refine-container">
+                    <div class="refine-header">
+                        <h2>Refine Your Prompt</h2>
+                        <p class="subtitle">Edit any section to customize the structured prompt</p>
+                    </div>
+
+                    <div class="refine-sections">
+                        <div class="refine-section">
+                            <label for="editContext">Context</label>
+                            <textarea id="editContext" class="form-input" rows="2"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editGoal">Goal</label>
+                            <textarea id="editGoal" class="form-input" rows="2"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editScopeIn">Scope - In Scope</label>
+                            <textarea id="editScopeIn" class="form-input" rows="2"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editScopeOut">Scope - Out of Scope</label>
+                            <textarea id="editScopeOut" class="form-input" rows="2"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editTasks">Tasks</label>
+                            <textarea id="editTasks" class="form-input" rows="3"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editTests">Tests</label>
+                            <textarea id="editTests" class="form-input" rows="2"></textarea>
+                        </div>
+
+                        <div class="refine-section">
+                            <label for="editConstraints">Constraints (optional)</label>
+                            <textarea id="editConstraints" class="form-input" rows="2"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="refine-actions">
+                        <button id="cancelRefineBtn" class="btn btn-secondary">
+                            Cancel
+                        </button>
+                        <button id="applyRefineBtn" class="btn btn-primary">
+                            Apply Changes
+                        </button>
+                    </div>
                 </div>
             </div>
         </main>
 
-        <!-- Export Modal -->
-        <div id="exportModal" class="modal" style="display: none;">
+        <!-- Success Modal -->
+        <div id="successModal" class="modal" style="display: none;">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>Export Successful! 🎉</h2>
+                    <h2>Success! 🎉</h2>
                     <button class="modal-close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <p>Your structured prompt has been copied to clipboard!</p>
+                    <p id="modalMessage">Your structured prompt has been copied to clipboard!</p>
                     <p class="modal-hint">You can now paste it into Claude Code.</p>
                 </div>
                 <div class="modal-footer">

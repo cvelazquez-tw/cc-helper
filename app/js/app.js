@@ -1,9 +1,11 @@
-// cc-help Interactive - Main Application Logic
+// cc-help Interactive - Automatic Prompt Transformer
 
-// State
+// ============================================================================
+// State Management
+// ============================================================================
 const state = {
-    role: '',
     naturalInput: '',
+    role: '',
     selectedPattern: '',
     sections: {
         context: '',
@@ -13,207 +15,419 @@ const state = {
         tasks: '',
         tests: '',
         constraints: ''
-    },
-    isValid: false
-};
-
-// Pattern Suggestions by Role
-const keywordSuggestions = {
-    context: {
-        developer: ['Technical debt', 'Bug report', 'User requirement', 'Performance issue'],
-        'pm-technical': ['User feedback', 'Business need', 'Market requirement'],
-        'pm-business': ['Business objective', 'Customer request', 'Strategic initiative'],
-        designer: ['User experience', 'Accessibility', 'Design system'],
-        qa: ['Test coverage', 'Quality issue', 'Regression'],
-        other: ['User requirement', 'Business need', 'Technical improvement']
-    },
-    goal: {
-        developer: ['Users can...', 'System will...', 'Code will...', 'Application provides...'],
-        'pm-technical': ['Users can...', 'Product will...', 'Feature enables...'],
-        'pm-business': ['Business achieves...', 'Users experience...', 'Product delivers...'],
-        designer: ['Users can easily...', 'Interface provides...', 'Experience improves...'],
-        qa: ['Tests verify...', 'Quality ensures...', 'Coverage includes...'],
-        other: ['Users can...', 'System will...', 'Solution provides...']
     }
 };
 
-// DOM Elements
-const elements = {
-    role: document.getElementById('role'),
-    naturalInput: document.getElementById('naturalInput'),
-    patternCards: document.querySelectorAll('.pattern-card'),
-    guidedSections: document.getElementById('guidedSections'),
-    context: document.getElementById('context'),
-    goal: document.getElementById('goal'),
-    scopeIn: document.getElementById('scopeIn'),
-    scopeOut: document.getElementById('scopeOut'),
-    tasks: document.getElementById('tasks'),
-    tests: document.getElementById('tests'),
-    constraints: document.getElementById('constraints'),
-    validateBtn: document.getElementById('validateBtn'),
-    exportBtn: document.getElementById('exportBtn'),
-    copyBtn: document.getElementById('copyBtn'),
-    downloadBtn: document.getElementById('downloadBtn'),
-    promptPreview: document.getElementById('promptPreview'),
-    previewStatus: document.getElementById('previewStatus'),
-    validationMessages: document.getElementById('validationMessages'),
-    exportModal: document.getElementById('exportModal'),
-    contextSuggestions: document.getElementById('contextSuggestions'),
-    goalSuggestions: document.getElementById('goalSuggestions')
+// Example templates for quick testing
+const examples = {
+    auth: `Add user authentication with email and password. Users should be able to register with their email, login securely, and reset their password if forgotten. Include proper validation for email format and password strength. Add error handling for duplicate emails and failed login attempts.`,
+    api: `Create a REST API endpoint for retrieving user profiles. The endpoint should support pagination, filtering by user role, and sorting by registration date. Include proper authentication and authorization checks. Return JSON responses with appropriate HTTP status codes.`,
+    bug: `Fix the login bug where users can't log in after password reset. The issue occurs when users click the reset link and create a new password, but then the login form doesn't accept the new password. Need to investigate the session handling and password hashing logic.`,
+    refactor: `Refactor the database connection code to use connection pooling. The current implementation creates a new connection for every request, which is inefficient. Move to a connection pool pattern, add proper error handling, and implement connection timeout logic.`,
+    test: `Add unit tests for the user registration module. Cover happy path scenarios (successful registration), edge cases (invalid email, weak password), and error scenarios (duplicate email, database errors). Aim for 90% code coverage.`
 };
 
-// Initialize
+// Pattern detection keywords
+const patternKeywords = {
+    feature: ['add', 'create', 'implement', 'build', 'new', 'feature'],
+    bugfix: ['fix', 'bug', 'error', 'issue', 'broken', 'not working'],
+    refactor: ['refactor', 'improve', 'optimize', 'reorganize', 'clean up', 'restructure'],
+    test: ['test', 'testing', 'coverage', 'unit test', 'integration test', 'e2e']
+};
+
+// ============================================================================
+// DOM Elements
+// ============================================================================
+const elements = {
+    // Input View
+    naturalInput: document.getElementById('naturalInput'),
+    charCount: document.getElementById('charCount'),
+    role: document.getElementById('role'),
+    patternSelect: document.getElementById('patternSelect'),
+    transformBtn: document.getElementById('transformBtn'),
+    exampleChips: document.querySelectorAll('.example-chip'),
+
+    // Views
+    inputView: document.getElementById('inputView'),
+    transformView: document.getElementById('transformView'),
+    refineView: document.getElementById('refineView'),
+
+    // Transform View
+    originalInput: document.getElementById('originalInput'),
+    structuredPrompt: document.getElementById('structuredPrompt'),
+    statusBadge: document.getElementById('statusBadge'),
+    backBtn: document.getElementById('backBtn'),
+    copyBtn: document.getElementById('copyBtn'),
+    downloadBtn: document.getElementById('downloadBtn'),
+    refineBtn: document.getElementById('refineBtn'),
+
+    // Refine View
+    editContext: document.getElementById('editContext'),
+    editGoal: document.getElementById('editGoal'),
+    editScopeIn: document.getElementById('editScopeIn'),
+    editScopeOut: document.getElementById('editScopeOut'),
+    editTasks: document.getElementById('editTasks'),
+    editTests: document.getElementById('editTests'),
+    editConstraints: document.getElementById('editConstraints'),
+    cancelRefineBtn: document.getElementById('cancelRefineBtn'),
+    applyRefineBtn: document.getElementById('applyRefineBtn'),
+
+    // Modal
+    successModal: document.getElementById('successModal'),
+    modalMessage: document.getElementById('modalMessage'),
+    modalCloseButtons: document.querySelectorAll('.modal-close')
+};
+
+// ============================================================================
+// Initialization
+// ============================================================================
 function init() {
-    // Event Listeners
-    elements.role.addEventListener('change', handleRoleChange);
+    // Input event listeners
     elements.naturalInput.addEventListener('input', handleNaturalInputChange);
+    elements.role.addEventListener('change', handleRoleChange);
+    elements.patternSelect.addEventListener('change', handlePatternChange);
 
-    elements.patternCards.forEach(card => {
-        card.addEventListener('click', () => handlePatternSelect(card));
+    // Transform button
+    elements.transformBtn.addEventListener('click', handleTransform);
+
+    // Keyboard shortcut (Ctrl+Enter)
+    elements.naturalInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            if (!elements.transformBtn.disabled) {
+                handleTransform();
+            }
+        }
     });
 
-    // Section inputs
-    ['context', 'goal', 'scopeIn', 'scopeOut', 'tasks', 'tests', 'constraints'].forEach(field => {
-        elements[field].addEventListener('input', () => handleSectionInput(field));
+    // Example chips
+    elements.exampleChips.forEach(chip => {
+        chip.addEventListener('click', () => {
+            const example = chip.dataset.example;
+            elements.naturalInput.value = examples[example];
+            handleNaturalInputChange();
+        });
     });
 
-    // Buttons
-    elements.validateBtn.addEventListener('click', validatePrompt);
-    elements.exportBtn.addEventListener('click', exportPrompt);
+    // Navigation buttons
+    elements.backBtn.addEventListener('click', () => switchView('input'));
+    elements.refineBtn.addEventListener('click', () => switchView('refine'));
+    elements.cancelRefineBtn.addEventListener('click', () => switchView('transform'));
+    elements.applyRefineBtn.addEventListener('click', applyRefinements);
+
+    // Action buttons
     elements.copyBtn.addEventListener('click', copyToClipboard);
     elements.downloadBtn.addEventListener('click', downloadPrompt);
 
     // Modal close
-    document.querySelectorAll('.modal-close').forEach(btn => {
+    elements.modalCloseButtons.forEach(btn => {
         btn.addEventListener('click', closeModal);
     });
-
-    updateUI();
 }
 
-// Handle Role Change
-function handleRoleChange(e) {
-    state.role = e.target.value;
-    updateKeywordSuggestions();
-    updateUI();
+// ============================================================================
+// Event Handlers
+// ============================================================================
+function handleNaturalInputChange() {
+    state.naturalInput = elements.naturalInput.value;
+    const charCount = state.naturalInput.length;
+    elements.charCount.textContent = charCount;
+
+    // Enable transform button if input has substance
+    elements.transformBtn.disabled = charCount < 20;
 }
 
-// Handle Natural Input Change
-function handleNaturalInputChange(e) {
-    state.naturalInput = e.target.value;
-    suggestPattern();
-    updateUI();
+function handleRoleChange() {
+    state.role = elements.role.value;
 }
 
-// Suggest Pattern Based on Natural Input
-function suggestPattern() {
-    const input = state.naturalInput.toLowerCase();
+function handlePatternChange() {
+    state.selectedPattern = elements.patternSelect.value;
+}
 
-    if (input.includes('add') || input.includes('create') || input.includes('new')) {
-        highlightSuggestedPattern('feature');
-    } else if (input.includes('fix') || input.includes('bug') || input.includes('error')) {
-        highlightSuggestedPattern('bugfix');
-    } else if (input.includes('refactor') || input.includes('improve') || input.includes('clean')) {
-        highlightSuggestedPattern('refactor');
-    } else if (input.includes('test') || input.includes('coverage')) {
-        highlightSuggestedPattern('test');
+// ============================================================================
+// Transformation Logic
+// ============================================================================
+function handleTransform() {
+    if (!state.naturalInput.trim()) return;
+
+    // Detect pattern if not manually selected
+    if (!state.selectedPattern) {
+        state.selectedPattern = detectPattern(state.naturalInput);
     }
+
+    // Transform natural language to structured sections
+    transformToStructuredPrompt();
+
+    // Show the transformation view
+    switchView('transform');
+
+    // Display results
+    displayTransformation();
 }
 
-function highlightSuggestedPattern(pattern) {
-    elements.patternCards.forEach(card => {
-        if (card.dataset.pattern === pattern) {
-            card.style.borderColor = 'var(--warning-color)';
-            card.style.background = 'rgba(245, 158, 11, 0.05)';
+function detectPattern(text) {
+    const lowerText = text.toLowerCase();
+    let scores = {
+        feature: 0,
+        bugfix: 0,
+        refactor: 0,
+        test: 0
+    };
+
+    // Score each pattern based on keyword matches
+    for (const [pattern, keywords] of Object.entries(patternKeywords)) {
+        keywords.forEach(keyword => {
+            if (lowerText.includes(keyword)) {
+                scores[pattern]++;
+            }
+        });
+    }
+
+    // Return pattern with highest score, default to feature
+    const maxScore = Math.max(...Object.values(scores));
+    if (maxScore === 0) return 'feature';
+
+    return Object.keys(scores).find(key => scores[key] === maxScore);
+}
+
+function transformToStructuredPrompt() {
+    const input = state.naturalInput;
+    const sentences = input.split(/[.!?]+/).filter(s => s.trim());
+
+    // Extract context (usually the "why" or problem statement)
+    state.sections.context = extractContext(input, sentences);
+
+    // Extract goal (what success looks like)
+    state.sections.goal = extractGoal(input, sentences);
+
+    // Extract scope
+    const scope = extractScope(input, sentences);
+    state.sections.scopeIn = scope.inScope;
+    state.sections.scopeOut = scope.outScope;
+
+    // Extract tasks
+    state.sections.tasks = extractTasks(input, sentences);
+
+    // Extract tests
+    state.sections.tests = extractTests(input, sentences);
+
+    // Extract constraints (if any)
+    state.sections.constraints = extractConstraints(input, sentences);
+}
+
+function extractContext(input, sentences) {
+    // Look for context indicators
+    const contextKeywords = ['issue', 'problem', 'need', 'should', 'currently', 'users'];
+
+    const contextSentences = sentences.filter(s => {
+        const lower = s.toLowerCase();
+        return contextKeywords.some(kw => lower.includes(kw));
+    });
+
+    if (contextSentences.length > 0) {
+        return contextSentences.slice(0, 2).join('.').trim() + '.';
+    }
+
+    // Default: use first sentence as context
+    return sentences[0] ? sentences[0].trim() + '.' : 'User requirement to improve the system.';
+}
+
+function extractGoal(input, sentences) {
+    // Look for goal indicators
+    const goalKeywords = ['users can', 'users should', 'able to', 'will be able', 'should be able'];
+
+    const goalSentences = sentences.filter(s => {
+        const lower = s.toLowerCase();
+        return goalKeywords.some(kw => lower.includes(kw));
+    });
+
+    if (goalSentences.length > 0) {
+        return goalSentences[0].trim() + '.';
+    }
+
+    // Generate goal based on pattern
+    const patternGoals = {
+        feature: 'Users can successfully use the new functionality.',
+        bugfix: 'The identified issue is resolved and users can complete the affected workflow.',
+        refactor: 'Code is improved with better structure, performance, or maintainability.',
+        test: 'The module has adequate test coverage to ensure reliability.'
+    };
+
+    return patternGoals[state.selectedPattern] || 'The requested change is successfully implemented.';
+}
+
+function extractScope(input, sentences) {
+    const inScope = [];
+    const outScope = [];
+
+    // Look for explicit scope mentions
+    const lowerInput = input.toLowerCase();
+
+    // Extract in-scope items (what's included)
+    if (lowerInput.includes('include') || lowerInput.includes('with')) {
+        const includePattern = /include[s]?\s+([^.]+)/i;
+        const withPattern = /with\s+([^.]+)/i;
+
+        const includeMatch = input.match(includePattern);
+        const withMatch = input.match(withPattern);
+
+        if (includeMatch) inScope.push(includeMatch[1].trim());
+        if (withMatch) inScope.push(withMatch[1].trim());
+    }
+
+    // Look for explicit mentions of features to add
+    const actionVerbs = ['add', 'create', 'implement', 'build'];
+    sentences.forEach(s => {
+        const lower = s.toLowerCase();
+        if (actionVerbs.some(verb => lower.startsWith(verb))) {
+            const item = s.trim();
+            if (item && !inScope.includes(item)) {
+                inScope.push(item);
+            }
         }
     });
-}
 
-// Handle Pattern Selection
-function handlePatternSelect(selectedCard) {
-    const pattern = selectedCard.dataset.pattern;
-    state.selectedPattern = pattern;
-
-    // Update UI
-    elements.patternCards.forEach(card => {
-        card.classList.remove('selected');
-        card.style.borderColor = '';
-        card.style.background = '';
-    });
-    selectedCard.classList.add('selected');
-
-    // Show guided sections
-    elements.guidedSections.style.display = 'block';
-
-    updateUI();
-    updatePreview();
-}
-
-// Handle Section Input
-function handleSectionInput(field) {
-    state.sections[field] = elements[field].value;
-    updatePreview();
-    updateUI();
-}
-
-// Update Keyword Suggestions
-function updateKeywordSuggestions() {
-    if (!state.role) return;
-
-    // Context suggestions
-    elements.contextSuggestions.innerHTML = '';
-    const contextKeys = keywordSuggestions.context[state.role] || [];
-    contextKeys.forEach(keyword => {
-        const chip = createKeywordChip(keyword, 'context');
-        elements.contextSuggestions.appendChild(chip);
-    });
-
-    // Goal suggestions
-    elements.goalSuggestions.innerHTML = '';
-    const goalKeys = keywordSuggestions.goal[state.role] || [];
-    goalKeys.forEach(keyword => {
-        const chip = createKeywordChip(keyword, 'goal');
-        elements.goalSuggestions.appendChild(chip);
-    });
-}
-
-function createKeywordChip(text, targetField) {
-    const chip = document.createElement('span');
-    chip.className = 'keyword-chip';
-    chip.textContent = text;
-    chip.addEventListener('click', () => {
-        const currentValue = elements[targetField].value;
-        elements[targetField].value = currentValue ? `${currentValue} ${text}` : text;
-        state.sections[targetField] = elements[targetField].value;
-        updatePreview();
-    });
-    return chip;
-}
-
-// Update Preview
-function updatePreview() {
-    if (!state.selectedPattern) {
-        elements.promptPreview.innerHTML = '<div class="preview-placeholder"><p>Select a pattern to see your structured prompt</p></div>';
-        return;
+    // If we found nothing, generate based on pattern
+    if (inScope.length === 0) {
+        inScope.push('Core functionality as described');
+        inScope.push('Basic error handling');
     }
 
-    const preview = generatePromptPreview();
-    elements.promptPreview.innerHTML = `<pre>${escapeHtml(preview)}</pre>`;
+    // Generate out-of-scope items
+    const commonOutOfScope = [
+        'Advanced features (future phase)',
+        'Performance optimization (separate task)',
+        'UI/UX redesign (out of scope)'
+    ];
 
-    // Update status
-    const requiredFields = ['context', 'goal', 'scopeIn', 'tasks', 'tests'];
-    const filledRequired = requiredFields.filter(field => state.sections[field].trim()).length;
+    outScope.push(...commonOutOfScope.slice(0, 2));
 
-    if (filledRequired === 0) {
-        updateStatus('not-started', 'Not Started');
-    } else if (filledRequired < requiredFields.length) {
-        updateStatus('in-progress', 'In Progress');
-    } else {
-        updateStatus('valid', 'Complete');
-    }
+    return {
+        inScope: inScope.join('\n'),
+        outScope: outScope.join('\n')
+    };
 }
 
-function generatePromptPreview() {
+function extractTasks(input, sentences) {
+    const tasks = [];
+
+    // Look for action verbs that indicate tasks
+    const taskVerbs = ['add', 'create', 'implement', 'build', 'update', 'fix', 'refactor', 'test'];
+
+    sentences.forEach(s => {
+        const lower = s.toLowerCase();
+        if (taskVerbs.some(verb => lower.includes(verb))) {
+            tasks.push(s.trim());
+        }
+    });
+
+    // If no tasks found, generate based on pattern
+    if (tasks.length === 0) {
+        const patternTasks = {
+            feature: [
+                'Design and implement core functionality',
+                'Add input validation and error handling',
+                'Update documentation',
+                'Write tests for new feature'
+            ],
+            bugfix: [
+                'Reproduce and investigate the bug',
+                'Identify root cause',
+                'Implement fix',
+                'Test the fix in different scenarios'
+            ],
+            refactor: [
+                'Analyze current implementation',
+                'Design improved structure',
+                'Refactor code incrementally',
+                'Verify functionality remains unchanged'
+            ],
+            test: [
+                'Write unit tests for core functionality',
+                'Add integration tests',
+                'Test edge cases and error scenarios',
+                'Achieve target code coverage'
+            ]
+        };
+
+        tasks.push(...(patternTasks[state.selectedPattern] || patternTasks.feature));
+    }
+
+    return tasks.join('\n');
+}
+
+function extractTests(input, sentences) {
+    const tests = [];
+
+    // Look for test-related keywords
+    if (input.toLowerCase().includes('test')) {
+        const testSentences = sentences.filter(s => s.toLowerCase().includes('test'));
+        tests.push(...testSentences.map(s => s.trim()));
+    }
+
+    // Generate default tests based on pattern
+    if (tests.length === 0) {
+        const patternTests = {
+            feature: [
+                'Unit tests for new functionality',
+                'Integration tests for user workflows',
+                'Edge case testing',
+                'Error handling validation'
+            ],
+            bugfix: [
+                'Test that reproduces the original bug',
+                'Verify fix resolves the issue',
+                'Regression tests for related functionality'
+            ],
+            refactor: [
+                'Existing tests continue to pass',
+                'No change in functionality',
+                'Performance benchmarks (if applicable)'
+            ],
+            test: [
+                'All new tests pass',
+                'Code coverage meets target',
+                'Tests are maintainable and clear'
+            ]
+        };
+
+        tests.push(...(patternTests[state.selectedPattern] || patternTests.feature));
+    }
+
+    return tests.join('\n');
+}
+
+function extractConstraints(input, sentences) {
+    // Look for constraint indicators
+    const constraintKeywords = ['must', 'should not', 'cannot', 'required', 'requirement'];
+
+    const constraints = sentences.filter(s => {
+        const lower = s.toLowerCase();
+        return constraintKeywords.some(kw => lower.includes(kw));
+    });
+
+    if (constraints.length > 0) {
+        return constraints.join('\n').trim();
+    }
+
+    // No constraints identified
+    return '';
+}
+
+// ============================================================================
+// Display Functions
+// ============================================================================
+function displayTransformation() {
+    // Show original input
+    elements.originalInput.textContent = state.naturalInput;
+
+    // Generate and show structured prompt
+    const structuredHTML = generateStructuredHTML();
+    elements.structuredPrompt.innerHTML = structuredHTML;
+}
+
+function generateStructuredHTML() {
     const patternNames = {
         feature: 'Feature Change',
         bugfix: 'Bug Fix',
@@ -221,124 +435,211 @@ function generatePromptPreview() {
         test: 'Test Coverage'
     };
 
-    let preview = `# ${patternNames[state.selectedPattern]}\n\n`;
+    let html = `<div class="prompt-section">
+        <h4># ${patternNames[state.selectedPattern]}</h4>
+    </div>`;
 
     if (state.sections.context) {
-        preview += `## Context\n${state.sections.context}\n\n`;
+        html += `<div class="prompt-section">
+            <h4>## Context</h4>
+            <p>${escapeHtml(state.sections.context)}</p>
+        </div>`;
     }
 
     if (state.sections.goal) {
-        preview += `## Goal\n${state.sections.goal}\n\n`;
+        html += `<div class="prompt-section">
+            <h4>## Goal</h4>
+            <p>${escapeHtml(state.sections.goal)}</p>
+        </div>`;
     }
 
     if (state.sections.scopeIn || state.sections.scopeOut) {
-        preview += `## Scope\n`;
+        html += `<div class="prompt-section"><h4>## Scope</h4>`;
+
         if (state.sections.scopeIn) {
-            preview += `**In scope:**\n${formatList(state.sections.scopeIn)}\n\n`;
+            html += `<p><strong>In scope:</strong></p><ul>`;
+            state.sections.scopeIn.split('\n').forEach(item => {
+                if (item.trim()) {
+                    html += `<li>${escapeHtml(item.trim())}</li>`;
+                }
+            });
+            html += `</ul>`;
         }
+
         if (state.sections.scopeOut) {
-            preview += `**Out of scope:**\n${formatList(state.sections.scopeOut)}\n\n`;
+            html += `<p><strong>Out of scope:</strong></p><ul>`;
+            state.sections.scopeOut.split('\n').forEach(item => {
+                if (item.trim()) {
+                    html += `<li>${escapeHtml(item.trim())}</li>`;
+                }
+            });
+            html += `</ul>`;
+        }
+
+        html += `</div>`;
+    }
+
+    if (state.sections.tasks) {
+        html += `<div class="prompt-section"><h4>## Tasks</h4><ul>`;
+        state.sections.tasks.split('\n').forEach(task => {
+            if (task.trim()) {
+                html += `<li>${escapeHtml(task.trim())}</li>`;
+            }
+        });
+        html += `</ul></div>`;
+    }
+
+    if (state.sections.tests) {
+        html += `<div class="prompt-section"><h4>## Tests</h4><ul>`;
+        state.sections.tests.split('\n').forEach(test => {
+            if (test.trim()) {
+                html += `<li>${escapeHtml(test.trim())}</li>`;
+            }
+        });
+        html += `</ul></div>`;
+    }
+
+    if (state.sections.constraints) {
+        html += `<div class="prompt-section">
+            <h4>## Constraints</h4>
+            <p>${escapeHtml(state.sections.constraints)}</p>
+        </div>`;
+    }
+
+    return html;
+}
+
+function generateMarkdownPrompt() {
+    const patternNames = {
+        feature: 'Feature Change',
+        bugfix: 'Bug Fix',
+        refactor: 'Refactor',
+        test: 'Test Coverage'
+    };
+
+    let markdown = `# ${patternNames[state.selectedPattern]}\n\n`;
+
+    if (state.sections.context) {
+        markdown += `## Context\n${state.sections.context}\n\n`;
+    }
+
+    if (state.sections.goal) {
+        markdown += `## Goal\n${state.sections.goal}\n\n`;
+    }
+
+    if (state.sections.scopeIn || state.sections.scopeOut) {
+        markdown += `## Scope\n`;
+
+        if (state.sections.scopeIn) {
+            markdown += `**In scope:**\n`;
+            state.sections.scopeIn.split('\n').forEach(item => {
+                if (item.trim()) markdown += `- ${item.trim()}\n`;
+            });
+            markdown += `\n`;
+        }
+
+        if (state.sections.scopeOut) {
+            markdown += `**Out of scope:**\n`;
+            state.sections.scopeOut.split('\n').forEach(item => {
+                if (item.trim()) markdown += `- ${item.trim()}\n`;
+            });
+            markdown += `\n`;
         }
     }
 
     if (state.sections.tasks) {
-        preview += `## Tasks\n${formatTasks(state.sections.tasks)}\n\n`;
+        markdown += `## Tasks\n`;
+        state.sections.tasks.split('\n').forEach(task => {
+            if (task.trim()) markdown += `- [ ] ${task.trim()}\n`;
+        });
+        markdown += `\n`;
     }
 
     if (state.sections.tests) {
-        preview += `## Tests\n${formatTests(state.sections.tests)}\n\n`;
+        markdown += `## Tests\n`;
+        state.sections.tests.split('\n').forEach(test => {
+            if (test.trim()) markdown += `- [ ] ${test.trim()}\n`;
+        });
+        markdown += `\n`;
     }
 
     if (state.sections.constraints) {
-        preview += `## Constraints\n${state.sections.constraints}\n\n`;
+        markdown += `## Constraints\n${state.sections.constraints}\n\n`;
     }
 
-    return preview;
+    return markdown;
 }
 
-function formatList(text) {
-    return text.split('\n').filter(line => line.trim()).map(line => `- ${line.trim()}`).join('\n');
+// ============================================================================
+// Refinement Functions
+// ============================================================================
+function applyRefinements() {
+    // Update state with refined values
+    state.sections.context = elements.editContext.value;
+    state.sections.goal = elements.editGoal.value;
+    state.sections.scopeIn = elements.editScopeIn.value;
+    state.sections.scopeOut = elements.editScopeOut.value;
+    state.sections.tasks = elements.editTasks.value;
+    state.sections.tests = elements.editTests.value;
+    state.sections.constraints = elements.editConstraints.value;
+
+    // Refresh the display
+    displayTransformation();
+
+    // Go back to transform view
+    switchView('transform');
 }
 
-function formatTasks(text) {
-    return text.split('\n').filter(line => line.trim()).map(line => `- [ ] ${line.trim()}`).join('\n');
-}
+// ============================================================================
+// View Management
+// ============================================================================
+function switchView(viewName) {
+    // Hide all views
+    elements.inputView.classList.remove('active');
+    elements.transformView.classList.remove('active');
+    elements.refineView.classList.remove('active');
 
-function formatTests(text) {
-    return text.split('\n').filter(line => line.trim()).map(line => `- [ ] ${line.trim()}`).join('\n');
-}
-
-// Validate Prompt
-function validatePrompt() {
-    const errors = [];
-    const requiredFields = [
-        { field: 'context', label: 'Context' },
-        { field: 'goal', label: 'Goal' },
-        { field: 'scopeIn', label: 'Scope (In)' },
-        { field: 'tasks', label: 'Tasks' },
-        { field: 'tests', label: 'Tests' }
-    ];
-
-    requiredFields.forEach(({ field, label }) => {
-        if (!state.sections[field] || !state.sections[field].trim()) {
-            errors.push(`${label} is required`);
-        }
-    });
-
-    elements.validationMessages.innerHTML = '';
-
-    if (errors.length > 0) {
-        state.isValid = false;
-        errors.forEach(error => {
-            const msg = document.createElement('div');
-            msg.className = 'validation-message error';
-            msg.textContent = `❌ ${error}`;
-            elements.validationMessages.appendChild(msg);
-        });
-        updateStatus('invalid', 'Invalid');
-    } else {
-        state.isValid = true;
-        const msg = document.createElement('div');
-        msg.className = 'validation-message success';
-        msg.textContent = '✅ Prompt is complete and ready to export!';
-        elements.validationMessages.appendChild(msg);
-        updateStatus('valid', 'Valid');
+    // Show selected view
+    switch(viewName) {
+        case 'input':
+            elements.inputView.classList.add('active');
+            break;
+        case 'transform':
+            elements.transformView.classList.add('active');
+            break;
+        case 'refine':
+            // Populate refine fields with current values
+            elements.editContext.value = state.sections.context;
+            elements.editGoal.value = state.sections.goal;
+            elements.editScopeIn.value = state.sections.scopeIn;
+            elements.editScopeOut.value = state.sections.scopeOut;
+            elements.editTasks.value = state.sections.tasks;
+            elements.editTests.value = state.sections.tests;
+            elements.editConstraints.value = state.sections.constraints;
+            elements.refineView.classList.add('active');
+            break;
     }
-
-    updateUI();
 }
 
-// Export Prompt
-function exportPrompt() {
-    if (!state.isValid) {
-        validatePrompt();
-        return;
-    }
-
-    const prompt = generatePromptPreview();
-    copyToClipboardInternal(prompt);
-    showModal();
-}
-
-// Copy to Clipboard
+// ============================================================================
+// Export Functions
+// ============================================================================
 function copyToClipboard() {
-    const prompt = generatePromptPreview();
-    copyToClipboardInternal(prompt);
-    showModal();
-}
+    const markdown = generateMarkdownPrompt();
 
-function copyToClipboardInternal(text) {
-    navigator.clipboard.writeText(text).then(() => {
-        console.log('Copied to clipboard');
+    navigator.clipboard.writeText(markdown).then(() => {
+        elements.modalMessage.textContent = 'Your structured prompt has been copied to clipboard!';
+        showModal();
     }).catch(err => {
         console.error('Failed to copy:', err);
+        elements.modalMessage.textContent = 'Failed to copy. Please try again.';
+        showModal();
     });
 }
 
-// Download Prompt
 function downloadPrompt() {
-    const prompt = generatePromptPreview();
-    const blob = new Blob([prompt], { type: 'text/markdown' });
+    const markdown = generateMarkdownPrompt();
+    const blob = new Blob([markdown], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -347,43 +648,32 @@ function downloadPrompt() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+
+    elements.modalMessage.textContent = 'Your structured prompt has been downloaded!';
+    showModal();
 }
 
-// Update Status
-function updateStatus(statusClass, statusText) {
-    elements.previewStatus.className = `status-badge ${statusClass}`;
-    elements.previewStatus.textContent = statusText;
-}
-
-// Update UI
-function updateUI() {
-    const hasRole = state.role !== '';
-    const hasNaturalInput = state.naturalInput.trim() !== '';
-    const hasPattern = state.selectedPattern !== '';
-    const hasSections = Object.values(state.sections).some(v => v.trim());
-
-    // Enable/disable buttons
-    elements.validateBtn.disabled = !hasPattern || !hasSections;
-    elements.exportBtn.disabled = !state.isValid;
-    elements.copyBtn.disabled = !hasPattern || !hasSections;
-    elements.downloadBtn.disabled = !hasPattern || !hasSections;
-}
-
+// ============================================================================
 // Modal Functions
+// ============================================================================
 function showModal() {
-    elements.exportModal.style.display = 'flex';
+    elements.successModal.style.display = 'flex';
 }
 
 function closeModal() {
-    elements.exportModal.style.display = 'none';
+    elements.successModal.style.display = 'none';
 }
 
+// ============================================================================
 // Utility Functions
+// ============================================================================
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
 }
 
-// Initialize on load
+// ============================================================================
+// Initialize on DOM load
+// ============================================================================
 document.addEventListener('DOMContentLoaded', init);
